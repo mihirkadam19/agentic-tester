@@ -1,0 +1,22 @@
+[project]
+name = "testgen"
+version = "0.1.0"
+description = "Autonomous multi-language test-writing agent"
+requires-python = ">=3.11"
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.7",
+    "langgraph>=0.2",
+    "langchain-anthropic>=0.2",
+    "pydantic>=2.7",
+]
+
+[project.scripts]
+testgen = "testgen.cli:app"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["testgen*"]
