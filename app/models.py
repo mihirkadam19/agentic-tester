@@ -50,6 +50,7 @@ class Task(BaseModel):
     agent: str                 # "PythonTestAgent" | "JSTestAgent" | ...
     status: TaskStatus = TaskStatus.PENDING
     notes: str | None = None   # Critic/Planner annotations (e.g. "blocked: imports auth.py")
+    generated_test_path: str | None = None  # filled in by the specialist after writing tests
 
 
 class TaskPlan(BaseModel):
