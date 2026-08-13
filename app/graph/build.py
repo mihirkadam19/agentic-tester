@@ -23,6 +23,7 @@ class GraphState(TypedDict, total=False):
     current_task: dict | None
     last_execution_result: dict | None
     last_verdict: dict | None
+    confirmed: bool
     status: str
 
 
@@ -32,11 +33,36 @@ def detector_node(state: GraphState) -> GraphState:
     return state
 
 
-def build_graph(on_plan_ready: Callable[[TaskPlan], None] | None = None):
+def make_human_in_the_loop_node(on_user_permission_to_continue: Callable[[], bool] | None):
+    """Asks for confirmation after every planner run (initial plan and each
+    replan). Runs unconditionally if no callback is supplied."""
+
+    def human_in_the_loop_node(state: GraphState) -> GraphState:
+        state["confirmed"] = (
+            on_user_permission_to_continue()
+            if on_user_permission_to_continue is not None
+            else True
+        )
+        return state
+
+    return human_in_the_loop_node
+
+
+def route_after_confirmation(state: GraphState) -> str:
+    return "dispatch" if state.get("confirmed", True) else "cancelled"
+
+
+def build_graph(
+    on_plan_ready: Callable[[TaskPlan], None] | None = None,
+    on_user_permission_to_continue: Callable[[], bool] | None = None,
+):
     graph = StateGraph(GraphState)
 
     graph.add_node("detector", detector_node)
     graph.add_node("planner", make_planner_node(on_plan_ready))
+    graph.add_node(
+        "human_in_the_loop", make_human_in_the_loop_node(on_user_permission_to_continue)
+    )
     graph.add_node("dispatch", dispatch_node)
     graph.add_node("python_agent", python_agent_node)
     graph.add_node("js_agent", js_agent_node)
@@ -45,7 +71,12 @@ def build_graph(on_plan_ready: Callable[[TaskPlan], None] | None = None):
 
     graph.set_entry_point("detector")
     graph.add_edge("detector", "planner")
-    graph.add_edge("planner", "dispatch")
+    graph.add_edge("planner", "human_in_the_loop")
+    graph.add_conditional_edges(
+        "human_in_the_loop",
+        route_after_confirmation,
+        {"dispatch": "dispatch", "cancelled": END},
+    )
     graph.add_conditional_edges(
         "dispatch",
         route_to_specialist,
@@ -67,8 +98,9 @@ def run_graph(
     repo_path: str,
     output_dir: str = "testgen",
     on_plan_ready: Callable[[TaskPlan], None] | None = None,
+    on_user_permission_to_continue: Callable[[], bool] | None = None,
 ) -> GraphState:
-    compiled = build_graph(on_plan_ready)
+    compiled = build_graph(on_plan_ready, on_user_permission_to_continue)
     initial_state: GraphState = {
         "repo_path": repo_path,
         "output_dir": output_dir,
@@ -77,8 +109,9 @@ def run_graph(
         "current_task": None,
         "last_execution_result": None,
         "last_verdict": None,
+        "confirmed": True,
         "status": "running",
     }
     final_state = compiled.invoke(initial_state, config={"recursion_limit": 500})
-    final_state["status"] = "done"
+    final_state["status"] = "done" if final_state.get("confirmed", True) else "cancelled"
     return final_state

@@ -22,6 +22,14 @@ def _print_plan_preview(plan: TaskPlan) -> None:
         table.add_row(str(t.id), t.file, t.language, t.agent)
     console.print(table)
 
+def _user_permission_to_continue() -> bool:
+    """Ask the user if they want to continue with the plan."""
+    console.print(
+        "\n[bold]Do you want to continue with the above plan?[/bold] "
+        "[dim](y/n, default: y)[/dim]"
+    )
+    response = input().strip().lower()
+    return response in ("", "y", "yes")
 
 @app.command()
 def run(
@@ -54,7 +62,17 @@ def run(
         f"(output: [cyan]{output_dir}/[/cyan]).\n"
     )
 
-    final_state = run_graph(repo_path, output_dir, on_plan_ready=_print_plan_preview)
+
+    final_state = run_graph(
+        repo_path,
+        output_dir,
+        on_plan_ready=_print_plan_preview,
+        on_user_permission_to_continue=_user_permission_to_continue,
+    )
+
+    if final_state["status"] == "cancelled":
+        console.print("\n[yellow]Cancelled — no tests were generated.[/yellow]")
+        raise typer.Exit(code=0)
 
     tasks = final_state["plan"]["tasks"]
 
